@@ -4,6 +4,16 @@ All notable changes to **Bri3fing** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-19
+
+### Fixed
+- **Multi-Day Events Keep Their Length:** Editing a multi-day event no longer shortens it to a single day.
+- **Editing an Entire Series Keeps Earlier Occurrences:** Changes no longer move the start of the series to the clicked occurrence. Changing the date of an entire series is now refused with a clear message.
+- **Timing Left Untouched Unless Edited:** Changing only the title, location or notes of an event or of an entire series no longer rewrites its times or time zone.
+- **Delete Confirmation:** Deleting a non-recurring event now asks for confirmation.
+- **Unavailable Calendars Are Reported:** Calendars that cannot be loaded are shown in the desklet instead of silently appearing empty.
+- **Safe Removal During a Refresh:** Pending helper calls are cancelled when the desklet is removed, so they no longer touch a destroyed UI.
+
 ## [1.1.0] - 2026-11-27
 
 ### Added

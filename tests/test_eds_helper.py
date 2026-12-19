@@ -6,6 +6,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DESKLET_DIR = REPO_ROOT / "desklet" / "bri3fing@ar3ac"
@@ -156,6 +157,92 @@ print("OK")
                 )
                 self.assertEqual(proc.returncode, 0, f"TZ={tz_name} failed:\n{proc.stderr}")
                 self.assertEqual(proc.stdout.strip(), "OK")
+
+
+class TestEditEvent(unittest.TestCase):
+    """Regression tests for edit_event(), using a fake calendar client."""
+
+    def edit(self, timing, **kwargs):
+        comp = ICalGLib.Component.new_from_string(
+            "BEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Old\r\n" + "\r\n".join(timing) + "\r\nEND:VEVENT\r\n"
+        )
+        client = mock.Mock()
+        client.is_readonly.return_value = False
+        client.get_object_sync.return_value = (True, comp)
+        client.get_timezone_sync.return_value = (False, None)
+        utc = ICalGLib.Timezone.get_utc_timezone()
+        with mock.patch.object(eds_helper, "get_source_registry"), \
+                mock.patch.object(eds_helper, "get_local_ical_timezone", return_value=utc), \
+                mock.patch.object(eds_helper.ECal.Client, "connect_sync", return_value=client):
+            result = eds_helper.edit_event("cal", "x", **kwargs)
+        self.client = client
+        return result, comp
+
+    def lines(self, comp):
+        return [line for line in comp.as_ical_string().splitlines() if line.startswith("DT")]
+
+    def local_span(self, comp):
+        return tuple(
+            datetime.datetime.fromtimestamp(eds_helper.ical_time_to_timestamp(t)).strftime("%Y-%m-%d %H:%M")
+            for t in (comp.get_dtstart(), comp.get_dtend())
+        )
+
+    def test_title_only_edit_keeps_timing_untouched(self):
+        for timing in (
+            ["DTSTART;VALUE=DATE:20261221", "DTEND;VALUE=DATE:20261226"],
+            ["DTSTART:20261221T090000", "DTEND:20261223T180000"],
+            ["DTSTART;TZID=America/New_York:20260105T090000", "DTEND;TZID=America/New_York:20260105T100000",
+             "RRULE:FREQ=WEEKLY"],
+        ):
+            with self.subTest(timing=timing):
+                result, comp = self.edit(timing, summary="New")
+                self.assertEqual(result["status"], "success")
+                self.assertEqual(comp.get_summary(), "New")
+                self.assertEqual(self.lines(comp), timing[:2])
+
+    def test_multi_day_length_is_kept(self):
+        _, comp = self.edit(
+            ["DTSTART;VALUE=DATE:20261221", "DTEND;VALUE=DATE:20261226"], date_str="2026-12-22", all_day=True
+        )
+        self.assertEqual(self.lines(comp), ["DTSTART;VALUE=DATE:20261222", "DTEND;VALUE=DATE:20261227"])
+
+        _, comp = self.edit(
+            ["DTSTART:20261221T090000", "DTEND:20261223T180000"],
+            date_str="2026-12-22", start_time_str="10:00", end_time_str="18:00", all_day=False,
+        )
+        self.assertEqual(self.local_span(comp), ("2026-12-22 10:00", "2026-12-24 18:00"))
+
+    def test_overnight_event_moved_to_afternoon_ends_same_day(self):
+        _, comp = self.edit(
+            ["DTSTART:20261221T230000", "DTEND:20261222T010000"],
+            date_str="2026-12-21", start_time_str="15:00", end_time_str="16:00", all_day=False,
+        )
+        self.assertEqual(self.local_span(comp), ("2026-12-21 15:00", "2026-12-21 16:00"))
+
+    def test_entire_series_keeps_its_first_date(self):
+        series = ["DTSTART:20260105T090000", "DTEND:20260105T100000", "RRULE:FREQ=WEEKLY"]
+        result, comp = self.edit(
+            series, start_time_str="11:00", end_time_str="12:00", all_day=False,
+            recurrence_id="20261221T090000", mod_type="all",
+        )
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(self.local_span(comp), ("2026-01-05 11:00", "2026-01-05 12:00"))
+
+        result, _ = self.edit(series, date_str="2026-12-21", mod_type="all")
+        self.assertEqual(result["status"], "error")
+        self.client.modify_object_sync.assert_not_called()
+
+
+class TestUnavailableCalendars(unittest.TestCase):
+    def test_connection_failure_is_reported(self):
+        source = mock.Mock()
+        source.get_uid.return_value = "cal"
+        source.get_display_name.return_value = "Work"
+        with mock.patch.object(eds_helper, "get_source_registry") as registry, \
+                mock.patch.object(eds_helper.ECal.Client, "connect_sync", side_effect=RuntimeError("offline")):
+            registry.return_value.list_sources.return_value = [source]
+            result = eds_helper.get_events()
+        self.assertEqual([c["unavailable"] for c in result["calendars"]], [True])
 
 
 if __name__ == "__main__":
