@@ -128,6 +128,7 @@ class TestDeskletAssets(unittest.TestCase):
                 for field in ("description", "tooltip", "units"):
                     if field in v and isinstance(v[field], str) and v[field].strip():
                         schema_keys.add(v[field])
+                schema_keys.update(v.get("options", {}))
 
         meta = json.loads((DESKLET_DIR / "metadata.json").read_text(encoding="utf-8"))
         meta_keys = {meta["name"], meta["description"]}

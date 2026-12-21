@@ -4,6 +4,19 @@ All notable changes to **Bri3fing** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-21
+
+### Added
+- **Linux Mint 27 / Cinnamon 6.8 Support Without Extra Packages:** When Evolution Data Server is missing or has no online account, events are read from Clockenstein, the calendar service behind the new Linux Mint **Calendar** app. The agenda updates as soon as something changes there.
+- **Calendar Source Setting:** Choose between *Automatic* (default), *Evolution / Online Accounts* and *Calendar app*.
+
+### Changed
+- **Calendar App Mode Is Read-Only:** Clockenstein only lets other programs read events, so *New Event* and *Open in Calendar* open the Calendar app. Creating and editing inside the desklet still works with Evolution / Online Accounts.
+- **No Duplicate Reminders:** In Calendar app mode the desklet leaves reminders to Cinnamon, which already shows them.
+
+### Fixed
+- **Clear Message When Evolution Is Missing:** If only the Evolution libraries are installed but not the service, the desklet now lists the packages to install instead of showing a Python error.
+
 ## [1.1.1] - 2026-12-19
 
 ### Fixed
